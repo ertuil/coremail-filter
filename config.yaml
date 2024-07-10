@@ -1,0 +1,113 @@
+# 字符串 包含匹配
+# ! 反向匹配
+# ~ 正则匹配
+# ~! 反向正则匹配
+# ^ 精确匹配
+
+brief_black_filter:
+  # - ~ \.com # 正则表达式
+  - ~ \.space$
+  - ~ \.top$
+  - ~ \.asia$
+  - ~ \.icu$
+  - ~ \.xyz$
+  - ~ \.store$
+  - ~ \.cyou$
+  - ~ \.sbs$
+  - ~ \.company$
+  - ~ \.site$
+  - ~ \.website$
+  - ~ \.mobi$
+  - ~ \.world$
+  - ~ \.city$
+  - ~ \.email$
+  - ~ ^caiwu@
+  - 邮箱安全认证
+  - 关于邮件系统的通知
+  - 邮箱服务器实名制
+  - 邮箱服务实名制
+  - 校内邮箱管理
+  - 邮箱管理系统
+  - 用户需登录新邮件系统将原有数据迁移至新版系统
+  - 地球粮食大危机临近
+  - 补贴通知
+  - 补贴领取通知
+  - 个人所得税综合所得汇算清缴
+  - 个人所得税申报
+  - 个人所得税汇算清缴
+  - 个人综合年终绩效
+  - 个人劳动者补贴金
+  - 年终绩效说明
+  - 附件为年终奖明细
+  - 励性绩效申领通知
+  - 个人年度绩效已下发
+  - 年末绩效已下发
+  - 年度综合下发通知
+  - 【エポスカード】使用制限のお知らせです
+  - ETCサービスからの重要なお知らせ（必ずご確認ください）
+  - Apple お客様のアカウント認証に関する重要なお知らせ
+  - Amazonアカウント認証通知
+  - マイナポイント第2弾で2万円のマイナポイントを獲得しました
+  - 【重要なお知らせ】解約予告のお知らせ（ＥＴＣ利用照会サービス
+  - 我强烈建议您查看此邮件内容
+  - 国际电影“为你而来”
+
+
+brief_white_filter:
+  # - ~! @mail\.ustc\.edu\.cn #反向正则表达式
+  # - ~! @ustc\.edu\.cn
+  - ^ caiwuchu@ustc.edu.cn # ^ 表示精确匹配
+
+
+full_checker:
+  caiwu_1: # 过滤财务处邮箱的规则
+    action: DROP # TRUST, LOG, DROP
+    rules: # 多个Rules之间按照AND逻辑匹配
+      - field: FROM-NAME
+        filter: ~ [(财务|计财)]
+      - field: FROM
+        filter: ~ [(caiwuchu|caiwu|caiwucj|contract|cwcys)]@ustc\.edu\.cn
+  leader_name_check:
+    action: DROP
+    rules:
+      - field: FROM-NAME
+        filter: 校长
+      - field: FROM
+        filter: ~! @ustc.edu.cn$
+  leader_name_check_2:
+    action: DROP
+    rules:
+      - field: FROM-NAME
+        filter: 院长
+      - field: FROM
+        filter: ~! @ustc.edu.cn$
+  leader_name_check_3:
+    action: DROP
+    rules:
+      - field: FROM-NAME
+        filter: 包信和
+      - field: FROM
+        filter: ~! @ustc.edu.cn$
+  leader_name_check_4:
+    action: DROP
+    rules:
+      - field: FROM-NAME
+        filter: 舒歌群
+      - field: FROM
+        filter: ~! @ustc.edu.cn$
+  leader_name_check_5:
+    action: DROP
+    rules:
+      - field: FROM-NAME
+        filter: 潘建伟
+      - field: FROM
+        filter: ~! @ustc.edu.cn$
+  test:
+    action: DROP
+    rules:
+      - field: FROM
+        filter: lutong98@mail.ustc.edu.cn
+      - field: TO
+        filter: ~ latex@ustc\.edu\.cn
+      - field: BODY
+        filter: ~ [(测试|白名单)]
