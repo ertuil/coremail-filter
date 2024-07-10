@@ -60,20 +60,20 @@ brief_white_filter:
 
 
 full_checker:
-  caiwu_1: # 过滤财务处邮箱的规则
-    action: DROP # TRUST, LOG, DROP
-    rules: # 多个Rules之间按照AND逻辑匹配
-      - field: FROM-NAME
-        filter: ~ (财务|计财)
-      - field: FROM
-        filter: ~ (caiwuchu|caiwu|caiwucj|contract|cwcys)@ustc\.edu\.cn
-  leader_name_check:
-    action: DROP
-    rules:
-      - field: FROM-NAME
-        filter: ~ (校长|院长|白春礼|舒歌群|包信和|潘建伟|蒋一|王晓平|杨金龙|刘浏|傅尧|吴枫|周丛照|邓建松|薛天)
-      - field: FROM
-        filter: ~! @ustc.edu.cn$
+  # caiwu_1: # 过滤财务处邮箱的规则
+  #   action: DROP # TRUST, LOG, DROP
+  #   rules: # 多个Rules之间按照AND逻辑匹配
+  #     - field: FROM-NAME
+  #       filter: ~ (财务|计财)
+  #     - field: FROM
+  #       filter: ~ (caiwuchu|caiwu|caiwucj|contract|cwcys)@ustc\.edu\.cn
+  # leader_name_check:
+  #   action: DROP
+  #   rules:
+  #     - field: FROM-NAME
+  #       filter: ~ (校长|院长|白春礼|舒歌群|包信和|潘建伟|蒋一|王晓平|杨金龙|刘浏|傅尧|吴枫|周丛照|邓建松|薛天)
+  #     - field: FROM
+  #       filter: ~! @ustc.edu.cn$
   test:
     action: DROP
     rules:

@@ -310,7 +310,6 @@ func handle(brief string) {
 	if spam_level == SPAM_LOG {
 		err = handle_spam_email_log(email_brief)
 	} else if spam_level == SPAM_SPAM {
-		// 第五步：处理丢弃逻辑
 		err = handle_spam_email_drop(email_brief)
 	}
 	if err != nil {
@@ -559,11 +558,12 @@ func handle_spam_email_drop(brief EmailBrief) (err error) {
 	}
 
 	// 放到垃圾箱中
-	cmd = exec.Command(*bin_dir, "--move-old-msg-to-folder", brief.To, "5", brief.MID)
+	cmd = exec.Command(*bin_dir, "--move-old-msg-to-folder", brief.To, "5", "mid="+brief.MID)
 	err = cmd.Run()
 	if err != nil {
 		slog.Warn("move SPAM email to BUKL failed", "error", err, "file", file_name, "cmd", cmd.Args)
 	}
+	slog.Info("move SPAM email to BULK", "email", brief, "backup", file_name)
 	return err
 }
 
