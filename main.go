@@ -390,6 +390,13 @@ func full_eml_check(brief EmailBrief) (spam_level SPAMLevel) {
 	email_full.From, err = msg.AddressList("From")
 	if err != nil {
 		slog.Warn("parse email From error", "error", err, "from", email_full.From, "brief", brief, "mid", brief.MID)
+		a := mail.Address{
+			Address: brief.From,
+			Name: "",
+		}
+		email_full.From = []*mail.Address{
+			&a,
+		}
 	}
 	for _, from_address := range email_full.From {
 		name := from_address.Name
@@ -398,6 +405,13 @@ func full_eml_check(brief EmailBrief) (spam_level SPAMLevel) {
 	email_full.To, err = msg.AddressList("To")
 	if err != nil {
 		slog.Warn("parse email To error", "error", err, "to", email_full.To, "brief", brief, "mid", brief.MID)
+		a := mail.Address{
+			Address: brief.To,
+			Name: "",
+		}
+		email_full.To = []*mail.Address{
+			&a,
+		}
 	}
 	for _, to_address := range email_full.To {
 		name := to_address.Name
@@ -405,6 +419,9 @@ func full_eml_check(brief EmailBrief) (spam_level SPAMLevel) {
 	}
 
 	email_full.Subject = msg.GetHeader("Subject")
+	if email_full.Subject == "" {
+		email_full.Subject = brief.Subject
+	}
 	email_full.Body = msg.Text + msg.HTML
 
 	for check_name, check_rules := range config.Full_Checker {
