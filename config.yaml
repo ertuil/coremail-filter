@@ -64,42 +64,14 @@ full_checker:
     action: DROP # TRUST, LOG, DROP
     rules: # 多个Rules之间按照AND逻辑匹配
       - field: FROM-NAME
-        filter: ~ [(财务|计财)]
+        filter: ~ (财务|计财)
       - field: FROM
-        filter: ~ [(caiwuchu|caiwu|caiwucj|contract|cwcys)]@ustc\.edu\.cn
+        filter: ~ (caiwuchu|caiwu|caiwucj|contract|cwcys)@ustc\.edu\.cn
   leader_name_check:
     action: DROP
     rules:
       - field: FROM-NAME
-        filter: 校长
-      - field: FROM
-        filter: ~! @ustc.edu.cn$
-  leader_name_check_2:
-    action: DROP
-    rules:
-      - field: FROM-NAME
-        filter: 院长
-      - field: FROM
-        filter: ~! @ustc.edu.cn$
-  leader_name_check_3:
-    action: DROP
-    rules:
-      - field: FROM-NAME
-        filter: 包信和
-      - field: FROM
-        filter: ~! @ustc.edu.cn$
-  leader_name_check_4:
-    action: DROP
-    rules:
-      - field: FROM-NAME
-        filter: 舒歌群
-      - field: FROM
-        filter: ~! @ustc.edu.cn$
-  leader_name_check_5:
-    action: DROP
-    rules:
-      - field: FROM-NAME
-        filter: 潘建伟
+        filter: ~ (校长|院长|白春礼|舒歌群|包信和|潘建伟|蒋一|王晓平|杨金龙|刘浏|傅尧|吴枫|周丛照|邓建松|薛天)
       - field: FROM
         filter: ~! @ustc.edu.cn$
   test:
@@ -110,4 +82,4 @@ full_checker:
       - field: TO
         filter: ~ latex@ustc\.edu\.cn
       - field: BODY
-        filter: ~ [(测试|白名单)]
+        filter: ~ (测试|白名单)
