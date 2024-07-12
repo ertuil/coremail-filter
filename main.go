@@ -65,14 +65,15 @@ func (brief EmailBrief) String() string {
 }
 
 type EmailFull struct {
-	Mid      string
-	Subject  string
-	From     []*mail.Address
-	To       []*mail.Address
-	FromName []string
-	ToName   []string
-	Body     string
-	raw      *enmime.Envelope
+	Mid        string
+	Subject    string
+	From       []*mail.Address
+	To         []*mail.Address
+	FromName   []string
+	ToName     []string
+	Body       string
+	Attachment []string
+	raw        *enmime.Envelope
 }
 
 func (email EmailFull) String() string {
@@ -106,7 +107,6 @@ const (
 	SPAM_SPAM         SPAMLevel = 30
 
 	FULL_EMAIL_BODY_CHECK_RANGE = 65535
-	
 )
 
 var (
@@ -142,7 +142,7 @@ func read_config() (err error) {
 			regex_str := strings.TrimPrefix(v, "~ ")
 			regex_str = strings.TrimPrefix(regex_str, "~! ")
 			// regex_str = strconv.QuoteToASCII(regex_str)
-			
+
 			// regex_str = re3.ReplaceAllString(regex_str, "\\x{$1}")
 			// fmt.Println(regex_str)
 			regex_c, err := regexp.Compile(regex_str)
@@ -160,7 +160,7 @@ func read_config() (err error) {
 			regex_str := strings.TrimPrefix(v, "~ ")
 			regex_str = strings.TrimPrefix(regex_str, "~! ")
 			// regex_str = strconv.QuoteToASCII(regex_str)
-			
+
 			// regex_str = re3.ReplaceAllString(regex_str, "\\x{$1}")
 			// fmt.Println(regex_str)
 			regex_c, err := regexp.Compile(regex_str)
@@ -184,7 +184,7 @@ func read_config() (err error) {
 				regex_str := strings.TrimPrefix(r.Filter, "~ ")
 				regex_str = strings.TrimPrefix(regex_str, "~! ")
 				// regex_str = strconv.QuoteToASCII(regex_str)
-			
+
 				// regex_str = re3.ReplaceAllString(regex_str, "\\x{$1}")
 				// fmt.Println(regex_str)
 				regex_c, err := regexp.Compile(regex_str)
@@ -392,7 +392,7 @@ func full_eml_check(brief EmailBrief) (spam_level SPAMLevel) {
 		slog.Debug("parse email From error", "error", err, "from", email_full.From, "brief", brief, "mid", brief.MID)
 		a := mail.Address{
 			Address: brief.From,
-			Name: "",
+			Name:    "",
 		}
 		email_full.From = []*mail.Address{
 			&a,
@@ -407,7 +407,7 @@ func full_eml_check(brief EmailBrief) (spam_level SPAMLevel) {
 		slog.Debug("parse email To error", "error", err, "to", email_full.To, "brief", brief, "mid", brief.MID)
 		a := mail.Address{
 			Address: brief.To,
-			Name: "",
+			Name:    "",
 		}
 		email_full.To = []*mail.Address{
 			&a,
@@ -423,6 +423,20 @@ func full_eml_check(brief EmailBrief) (spam_level SPAMLevel) {
 		email_full.Subject = brief.Subject
 	}
 	email_full.Body = msg.Text + msg.HTML
+
+	for _, part := range msg.Attachments {
+		key := part.FileName + ":" +part.ContentType
+		cont := false
+		for _, n := range email_full.Attachment {
+			if n == key {
+				cont = true
+				break
+			}
+		}
+		if !cont {
+			email_full.Attachment = append(email_full.Attachment, key)
+		}
+	}
 
 	for check_name, check_rules := range config.Full_Checker {
 		match := true
@@ -484,6 +498,18 @@ func full_eml_check(brief EmailBrief) (spam_level SPAMLevel) {
 			} else if strings.ToUpper(rule.Field) == "SUBJECT" {
 				// 检查 Subject 字段
 				if !rule_match(email_full.Subject, rule.Filter) {
+					match = false
+				}
+			} else if strings.ToUpper(rule.Field) == "ATTACHMENT" {
+				// 检查 Attachment 字段
+				inner_match := false
+				for _, attachment := range email_full.Attachment {
+					if rule_match(attachment, rule.Filter) {
+						inner_match = true
+						break
+					}
+				}
+				if !inner_match {
 					match = false
 				}
 			} else {
