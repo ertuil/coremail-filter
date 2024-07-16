@@ -45,8 +45,10 @@ func (sl SPAMLevel) String() string {
 		return "UNDETERMINED"
 	case SPAM_LOG:
 		return "LOG"
-	case SPAM_SPAM:
-		return "SPAM"
+	case SPAM_TRASH:
+		return "TRASH"
+	case SPAM_DROP:
+		return "DROP"
 	default:
 		return "UNKNOWN"
 	}
@@ -58,6 +60,8 @@ type EmailBrief struct {
 	Subject string
 	MID     string
 	Brief   string
+
+	matchedRule string
 }
 
 func (brief EmailBrief) String() string {
@@ -104,24 +108,26 @@ const (
 	SPAM_TRUST        SPAMLevel = 0
 	SPAM_UNDETERMINED SPAMLevel = 10
 	SPAM_LOG          SPAMLevel = 20
-	SPAM_SPAM         SPAMLevel = 30
+	SPAM_TRASH        SPAMLevel = 30
+	SPAM_DROP         SPAMLevel = 40
 
 	FULL_EMAIL_BODY_CHECK_RANGE = 65535
 )
 
 var (
-	input_file = flag.String("input", "/home/coremail/logs/deliveragent.log", "coremail log file path")
-	conf_file  = flag.String("conf", "config.yaml", "filter config file path")
-	log_file   = flag.String("log", "", "output log file, default: Stdout")
-	backup_dir = flag.String("backup", "/log/coremail-filter", "backup dir，备份eml的目录")
-	bin_dir    = flag.String("bin", "/home/coremail/bin/userutil", "coremail userutil path")
-	try_run    = flag.Bool("try", false, "try run mode (只打印SPAM邮件，不送到垃圾箱)")
-	debug_flag = flag.Bool("debug", false, "debug mode")
-	config     = ConfigProto{}
+	input_file      = flag.String("input", "/home/coremail/logs/deliveragent.log", "coremail log file path")
+	conf_file       = flag.String("conf", "config.yaml", "filter config file path")
+	log_file        = flag.String("log", "", "output log file, default: Stdout")
+	action_log_file = flag.String("action_log", "", "action log")
+	backup_dir      = flag.String("backup", "/log/coremail-filter", "backup dir，备份eml的目录")
+	bin_dir         = flag.String("bin", "/home/coremail/bin/userutil", "coremail userutil path")
+	try_run         = flag.Bool("try", false, "try run mode (只打印SPAM邮件，不送到垃圾箱)")
+	debug_flag      = flag.Bool("debug", false, "debug mode")
+	config          = ConfigProto{}
+
+	action_slog *os.File
 
 	regexMap = map[string]*regexp.Regexp{}
-
-	re3, _ = regexp.Compile(`\\u([0-9a-fA-F]{4})`)
 )
 
 // 读取过滤配置文件
@@ -174,7 +180,7 @@ func read_config() (err error) {
 
 	// 初始化完整邮件检查规则
 	for _, c := range config.Full_Checker {
-		if c.Action != "LOG" && c.Action != "DROP" && c.Action != "TRUST" {
+		if c.Action != "LOG" && c.Action != "DROP" && c.Action != "TRUST" && c.Action != "TRASH" {
 			slog.Error("invalid action, must be one of 'LOG', 'DROP', and 'TRUST'", "action", c.Action)
 			os.Exit(1)
 		}
@@ -282,11 +288,11 @@ func handle(brief string) {
 	}
 
 	// 第一轮：检查摘要黑名单
-	spam_level := brief_black_check(email_brief)
+	spam_level := brief_black_check(&email_brief)
 	slog.Debug("brief black list check", "spam_level", spam_level, "email", email_brief)
 
 	// 第二轮：检查发送白名单
-	wsl := brief_white_check(email_brief)
+	wsl := brief_white_check(&email_brief)
 	if wsl == SPAM_TRUST {
 		spam_level = SPAM_TRUST
 	}
@@ -294,22 +300,34 @@ func handle(brief string) {
 
 	// 第三轮：检查完整邮件内容
 	if spam_level == SPAM_UNDETERMINED {
-		fsl := full_eml_check(email_brief)
+		fsl := full_eml_check(&email_brief)
 		spam_level = fsl
 		slog.Debug("full email check", "spam_level", fsl, "email", email_brief)
 
 	}
 
 	// 第四部：处理Try-Run
-	if spam_level == SPAM_SPAM && *try_run {
+	if (spam_level == SPAM_DROP || spam_level == SPAM_TRASH) && *try_run {
 		spam_level = SPAM_LOG
 	}
 
-	slog.Debug("final spam level report", "spam_level", spam_level, "email", email_brief)
+	slog.Debug("final spam level report", "spam_level", spam_level, "email", email_brief, "rule", email_brief.matchedRule)
+
 	var err error
 	if spam_level == SPAM_LOG {
+		if action_slog != nil {
+			action_slog.Write([]byte(fmt.Sprintf("%v %v %v %v %v\n", time.Now().Format("2006-01-02 15:04:05"), email_brief.To, email_brief.MID, "LOG", email_brief.matchedRule)))
+		}
 		err = handle_spam_email_log(email_brief)
-	} else if spam_level == SPAM_SPAM {
+	} else if spam_level == SPAM_TRASH {
+		if action_slog != nil {
+			action_slog.Write([]byte(fmt.Sprintf("%v %v %v %v %v\n", time.Now().Format("2006-01-02 15:04:05"), email_brief.To, email_brief.MID, "TRASH", email_brief.matchedRule)))
+		}
+		err = handle_spam_email_trash(email_brief)
+	} else if spam_level == SPAM_DROP {
+		if action_slog != nil {
+			action_slog.Write([]byte(fmt.Sprintf("%v %v %v %v %v\n", time.Now().Format("2006-01-02 15:04:05"), email_brief.To, email_brief.MID, "DROP", email_brief.matchedRule)))
+		}
 		err = handle_spam_email_drop(email_brief)
 	}
 	if err != nil {
@@ -337,25 +355,28 @@ func rule_match(field, rule string) (ret bool) {
 }
 
 // brief_black_check
-func brief_black_check(brief EmailBrief) (spam_level SPAMLevel) {
+func brief_black_check(brief *EmailBrief) (spam_level SPAMLevel) {
 	for _, filter := range config.Brief_Black_Filter {
 		if rule_match(brief.From, filter) {
 			slog.Info("brief check (black) matched", "filter", filter, "email", brief)
-			return SPAM_SPAM
+			brief.matchedRule = "brief_black_check"
+			return SPAM_TRASH
 		}
 		if rule_match(brief.Subject, filter) {
 			slog.Info("brief check (black) matched", "filter", filter, "email", brief)
-			return SPAM_SPAM
+			brief.matchedRule = "brief_black_check"
+			return SPAM_TRASH
 		}
 	}
 	return SPAM_UNDETERMINED
 }
 
 // brief_white_check
-func brief_white_check(brief EmailBrief) (spam_level SPAMLevel) {
+func brief_white_check(brief *EmailBrief) (spam_level SPAMLevel) {
 	for _, filter := range config.Brief_White_Filter {
 		if rule_match(brief.From, filter) {
 			slog.Info("brief check (white) matched", "filter", filter, "email", brief)
+			brief.matchedRule = "brief_white_check"
 			return SPAM_TRUST
 		}
 	}
@@ -363,7 +384,7 @@ func brief_white_check(brief EmailBrief) (spam_level SPAMLevel) {
 }
 
 // full email content check
-func full_eml_check(brief EmailBrief) (spam_level SPAMLevel) {
+func full_eml_check(brief *EmailBrief) (spam_level SPAMLevel) {
 	bin := *bin_dir
 	out := bytes.NewBuffer([]byte{})
 	cmd := exec.Command(bin, "--dump-msg", brief.To, brief.MID)
@@ -425,7 +446,7 @@ func full_eml_check(brief EmailBrief) (spam_level SPAMLevel) {
 	email_full.Body = msg.Text + msg.HTML
 
 	for _, part := range msg.Attachments {
-		key := part.FileName + ":" +part.ContentType
+		key := part.FileName + ":" + part.ContentType
 		cont := false
 		for _, n := range email_full.Attachment {
 			if n == key {
@@ -438,7 +459,9 @@ func full_eml_check(brief EmailBrief) (spam_level SPAMLevel) {
 		}
 	}
 
+	matched_rule := ""
 	for check_name, check_rules := range config.Full_Checker {
+		matched_rule = check_name
 		match := true
 
 		for _, rule := range check_rules.Rules {
@@ -528,10 +551,13 @@ func full_eml_check(brief EmailBrief) (spam_level SPAMLevel) {
 
 		if match {
 			slog.Info("full email check match", "checker_name", check_name, "mail", email_full, "action", check_rules.Action, "rules", check_rules.Rules, "mid", brief.MID)
+			brief.matchedRule = matched_rule
 			if check_rules.Action == "LOG" {
 				return SPAM_LOG
+			} else if check_rules.Action == "TRASH" {
+				return SPAM_TRASH
 			} else if check_rules.Action == "DROP" {
-				return SPAM_SPAM
+				return SPAM_DROP
 			} else if check_rules.Action == "TRUST" {
 				return SPAM_TRUST
 			}
@@ -572,45 +598,42 @@ func handle_spam_email_log(brief EmailBrief) (err error) {
 	return err
 }
 
-// 处理垃圾邮件策略：丢弃
-func handle_spam_email_drop(brief EmailBrief) (err error) {
-	today_str := time.Now().Format("2006-01-02")
-	month_str := time.Now().Format("2006-01")
-	dir_name := path.Join(*backup_dir, month_str)
-	file_name := path.Join(dir_name, fmt.Sprintf("%v-%v-%v.eml", today_str, brief.MID, brief.To))
-
-	if !Exists(dir_name) {
-		err := os.Mkdir(dir_name, 0755)
-		if err != nil {
-			slog.Error("create dir error", "error", err)
-			os.Exit(1)
-		}
-	}
-
-	// 备份垃圾邮件
-	out := bytes.NewBuffer([]byte{})
-	cmd := exec.Command(*bin_dir, "--dump-msg", brief.To, brief.MID)
-	cmd.Stdout = out
-	err = cmd.Run()
+// 处理垃圾邮件策略：垃圾箱
+func handle_spam_email_trash(brief EmailBrief) (err error) {
+	err = handle_spam_email_log(brief)
 	if err != nil {
-		slog.Warn("dump SPAM email error", "error", err, "MID", brief.MID, "To", brief.To, "cmd", cmd.Args)
-	}
-	err = os.WriteFile(file_name, out.Bytes(), 0644)
-	if err != nil {
-		slog.Warn("dump SPAM email error", "error", err, "file", file_name)
+		slog.Warn("log SPAM failed", "error", err)
 	}
 
 	// 放到垃圾箱中
-	cmd = exec.Command(*bin_dir, "--move-old-msg-to-folder", brief.To, "5", "mid="+brief.MID)
+	cmd := exec.Command(*bin_dir, "--move-old-msg-to-folder", brief.To, "5", "mid="+brief.MID)
 	err = cmd.Run()
 	if err != nil {
-		slog.Warn("move SPAM email to BUKL failed", "error", err, "file", file_name, "cmd", cmd.Args)
+		slog.Warn("move SPAM email to TRASH failed", "error", err, "cmd", cmd.Args, "email", brief)
 	}
-	slog.Info("move SPAM email to BULK", "email", brief, "backup", file_name)
+	slog.Info("move SPAM email to TRASH", "email", brief)
+	return err
+}
+
+// 处理垃圾邮件策略：丢弃
+func handle_spam_email_drop(brief EmailBrief) (err error) {
+	err = handle_spam_email_log(brief)
+	if err != nil {
+		slog.Warn("log SPAM failed", "error", err)
+	}
+
+	// 放到垃圾箱中
+	cmd := exec.Command(*bin_dir, "--delete-msg", brief.To, brief.MID)
+	err = cmd.Run()
+	if err != nil {
+		slog.Warn("DROP SPAM email failed", "error", err, "cmd", cmd.Args, "email", brief)
+	}
+	slog.Info("DROP SPAM email", "email", brief)
 	return err
 }
 
 func main() {
+	var err error
 	flag.Parse()
 
 	log_f := os.Stdout
@@ -626,7 +649,15 @@ func main() {
 		slog.SetDefault(slog.New(sth))
 	}
 
-	err := read_config()
+	if *action_log_file != "" {
+		action_slog, err = os.OpenFile(*action_log_file, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0666)
+		if err != nil {
+			slog.Error("open action log file error", "error", err, "file", *action_log_file)
+			os.Exit(1)
+		}
+	}
+
+	err = read_config()
 	if err != nil {
 		slog.Error("read config file error", "error", err, "file", *conf_file)
 		os.Exit(1)

@@ -84,16 +84,52 @@ full_checker:
       - field: FROM
         filter: ~ @163\.com$
   postmaster_fake_filter:
-    action: DROP
+    action: TRASH
     rules:
       - field: FROM
         filter: ~ [pP]ostmaster@\w{7}\.cn
       - field: SUBJECT
         filter: 系统安全通知
   caiwu_1: # 过滤财务处邮箱的规则
-    action: DROP # TRUST, LOG, DROP
+    action: LOG # TRUST, LOG, TRASH, DROP
     rules: # 多个Rules之间按照AND逻辑匹配
       - field: FROM-NAME
         filter: ~ (财务|计财)
       - field: FROM
         filter: ~! (caiwuchu|caiwu|caiwucj|contract|cwcys)@ustc\.edu\.cn
+  caiwu_2: # 过滤财务处邮箱的规则
+    action: LOG # TRUST, LOG, TRASH, DROP
+    rules: # 多个Rules之间按照AND逻辑匹配
+      - field: FROM-NAME
+        filter: ~ (科大|中国科学技术大学).*(财务|计财)
+      - field: FROM
+        filter: ~! (caiwuchu|caiwu|caiwucj|contract|cwcys)@ustc\.edu\.cn
+  caiwu_3: # 过滤财务处邮箱的规则
+    action: LOG # TRUST, LOG, TRASH, DROP
+    rules: # 多个Rules之间按照AND逻辑匹配
+      - field: FROM-NAME
+        filter: ~ (财务|计财)
+      - field: FROM
+        filter: ~ @ustc\.edu\.cn
+      - field: FROM
+        filter: ~! (caiwuchu|caiwu|caiwucj|contract|cwcys)@ustc\.edu\.cn
+  misc:
+    action: LOG
+    rules:
+      - field: BODY
+        filter: ~ (中奖|系统管理员|同事：|亲爱的同事|升级通知|密码到期通知|密码更换通知|财务补贴通知|账号关闭通知|账户禁用通知)
+      - field: FROM
+        filter: ~! @ustc\.edu\.cn
+  misc_2:
+    action: LOG
+    rules:
+      - field: SUBJECT
+        filter: ~ (中奖|系统管理员|同事：|亲爱的同事|升级通知|密码到期通知|密码更换通知|财务补贴通知|账号关闭通知|账户禁用通知)
+      - field: FROM
+        filter: ~! @ustc\.edu\.cn
+
+  fangshu_1:
+    action: TRASH
+    rules:
+      - field: SUBJECT
+      - filter: 防暑工作细则及新福利政策
