@@ -1,3 +1,4 @@
+
 package main
 
 import (
@@ -287,6 +288,7 @@ func handle(brief string) {
 		} else if strings.Contains(fields[f], "mid=") {
 			email_brief.MID = fields[f]
 			email_brief.MID = strings.TrimPrefix(email_brief.MID, "mid=")
+		}
 	}
 
 	// 第一轮：检查摘要黑名单
@@ -389,10 +391,10 @@ func brief_white_check(brief *EmailBrief) (spam_level SPAMLevel) {
 	return SPAM_UNDETERMINED
 }
 
-func feature_check(email_full *EmailFull) (spam_level SPAMLevel, featuresmap[string]int) {
+func feature_check(emailFull *EmailFull) (spam_level SPAMLevel, features map[string]int) {
 	// 特征检测，分数低的暂时不log，分数高的为SPAM_LOG
 
-	features := map[string]int{
+	features = map[string]int{
 		"邮件发送时间":                 0,
 		"附件类型":                    0,
 		"发件人显示姓名和电子邮件地址":   0,
@@ -1009,7 +1011,7 @@ func full_eml_check(brief *EmailBrief) (spam_level SPAMLevel, features map[strin
 		}
 	}
 
-	return SPAM_UNDETERMINED
+	return SPAM_UNDETERMINED, nil
 }
 
 // 处理垃圾邮件策略：打印出来
