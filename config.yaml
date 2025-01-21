@@ -6,21 +6,6 @@
 
 brief_black_filter:
   # - ~ \.com # 正则表达式
-  - ~ \.space$
-  - ~ \.top$
-  - ~ \.asia$
-  - ~ \.icu$
-  - ~ \.xyz$
-  - ~ \.store$
-  - ~ \.cyou$
-  - ~ \.sbs$
-  - ~ \.company$
-  - ~ \.site$
-  - ~ \.website$
-  - ~ \.mobi$
-  - ~ \.world$
-  - ~ \.city$
-  - ~ \.email$
   - 邮箱安全认证
   - 关于邮件系统的通知
   - 邮箱服务器实名制

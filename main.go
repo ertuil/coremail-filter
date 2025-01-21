@@ -451,7 +451,7 @@ func feature_check(emailFull *EmailFull) (spam_level SPAMLevel, features map[str
 		featuresSum += value
 	}
 
-	if featuresSum <5 {
+	if featuresSum < 5 {
 		spam_level = SPAM_TRUST
 	} else {
 		spam_level = SPAM_LOG
@@ -878,7 +878,13 @@ func full_eml_check(brief *EmailBrief) (spam_level SPAMLevel, features map[strin
 		}
 	}
 
+	dcsa_spam_level, features := feature_check(&email_full)
+	if dcsa_spam_level > SPAM_UNDETERMINED {
+		slog.Info("feature check result", "spam_level", dcsa_spam_level, "features", features, "email", email_full, "mid", brief.MID)
+	}
+
 	matched_rule := ""
+	full_spam_level := SPAM_UNDETERMINED
 	for check_name, check_rules := range config.Full_Checker {//除了黑白名单外的规则
 		matched_rule = check_name
 		match := true
@@ -972,33 +978,33 @@ func full_eml_check(brief *EmailBrief) (spam_level SPAMLevel, features map[strin
 			slog.Info("full email check match", "checker_name", check_name, "mail", email_full, "action", check_rules.Action, "rules", check_rules.Rules, "mid", brief.MID)
 			brief.matchedRule = matched_rule
 			if check_rules.Action == "LOG" {
-				spam_level, features = feature_check(&email_full)
-				if spam_level != SPAM_LOG {
-					slog.Info("full email check match & feature check result", "checker_name", check_name, "spam_level", spam_level, "features", features, "email", email_full,  "action", check_rules.Action, "rules", check_rules.Rules, "mid", brief.MID)
-					return spam_level, features
-				}
 				slog.Info("full email check match", "checker_name", check_name, "mail", email_full, "action", check_rules.Action, "rules", check_rules.Rules, "mid", brief.MID)
-				return SPAM_LOG ,features
+				full_spam_level = SPAM_LOG
+				break
 			} else if check_rules.Action == "TRASH" {
-				spam_level, features = feature_check(&email_full)
-				if spam_level != SPAM_LOG {
-					slog.Info("full email check match & feature check result", "checker_name", check_name, "spam_level", spam_level, "features", features, "email", email_full,  "action", check_rules.Action, "rules", check_rules.Rules, "mid", brief.MID)
-					return spam_level, features
-				}
 				slog.Info("full email check match", "checker_name", check_name, "mail", email_full, "action", check_rules.Action, "rules", check_rules.Rules, "mid", brief.MID)
-				return SPAM_TRASH, features
+				full_spam_level = SPAM_TRASH
+				break
 			} else if check_rules.Action == "DROP" {
 				slog.Info("full email check match", "checker_name", check_name, "mail", email_full, "action", check_rules.Action, "rules", check_rules.Rules, "mid", brief.MID)
-				return SPAM_DROP, nil
+				full_spam_level = SPAM_DROP
+				break
 			} else if check_rules.Action == "TRUST" {
 				slog.Info("full email check match", "checker_name", check_name, "mail", email_full, "action", check_rules.Action, "rules", check_rules.Rules, "mid", brief.MID)
-				return SPAM_TRUST, nil
+				full_spam_level = SPAM_TRUST
+				break
 			}
 		}
 	}
-	spam_level, features = feature_check(&email_full)
+
+
+	spam_level = max(dcsa_spam_level, full_spam_level)
+	if full_spam_level == SPAM_TRUST {
+		spam_level = SPAM_TRUST
+	}
+
 	if spam_level != SPAM_UNDETERMINED {
-		slog.Info("feature check result", "spam_level", spam_level, "features", features, "email", email_full, "mid", brief.MID)
+		slog.Info("final check result", "spam_level", spam_level, "email", email_full, "mid", brief.MID)
 		if spam_level == SPAM_TRUST {
 			return SPAM_TRUST, nil
 		} else if spam_level == SPAM_TRASH {
