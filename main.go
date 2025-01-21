@@ -397,7 +397,8 @@ func feature_check(emailFull *EmailFull) (spam_level SPAMLevel, features map[str
 	features = map[string]int{
 		"邮件发送时间": 0,
 		"附件类型":   0,
-		"发件人显示姓名和电子邮件地址": 0,
+		"发件人显示姓名": 0,
+		"代发邮件": 0,
 		"URL超链接":   0,
 		"二维码":      0,
 		"域欺骗":      0,
@@ -417,7 +418,10 @@ func feature_check(emailFull *EmailFull) (spam_level SPAMLevel, features map[str
 		features["附件类型"] = 2
 	}
 	if isSenderNameHidden(emailFull) {
-		features["发件人隐藏姓名"] = 2
+		features["发件人显示姓名"] = 1
+	}
+	if hasSender(emailFull) {
+		features["代发邮件"] = 1
 	}
 	if checkHiddenUrlText(emailFull.Body) {
 		features["URL超链接"] = 1
@@ -547,10 +551,18 @@ func isSenderNameHidden(email *EmailFull) bool {
 				return true
 			}
 		} else {
-			return true
+			if !strings.Contains(from_address.Address, from_address.Name) {
+				return true
+			}
 		}
 	}
 	return false
+}
+
+// 判断发件人是否有sender域
+func hasSender(email *EmailFull) bool {
+	sender_value := email.raw.GetHeader("Sender")
+	return sender_value != ""
 }
 
 // 判断邮箱地址是否合法
@@ -578,13 +590,19 @@ func checkHiddenUrlText(body string) bool {
 		if index == -1 {
 			continue
 		}
-		textAfterUrl := body[index+len(url): min(len(body), int(index+2*len(url)))]
+		textAfterUrl := body[index+len(url): min(len(body), int(index+3*len(url)))]
 		// 查找文本中是否包含URL
-		re := regexp.MustCompile(`https?://(?:[-\w.]|(?:%[\da-fA-F]{2}))+`)
-		hiddenUrl := re.FindString(textAfterUrl)
+		// re := regexp.MustCompile(`https?://(?:[-\w.]|(?:%[\da-fA-F]{2}))+`)
+		// hiddenUrl := re.FindString(textAfterUrl)
 
-		if hiddenUrl != "" {
-			slog.Debug("Hidden URL text found", "url", url, "hiddenUrl", hiddenUrl)
+		// if hiddenUrl != "" {
+		// 	slog.Debug("Hidden URL text found", "url", url, "hiddenUrl", hiddenUrl)
+		// 	return true
+		// }
+		re := regexp.MustCompile(`>(.+)<`)
+		x1 := re.FindStringSubmatch(textAfterUrl)
+		if len(x1) >= 2 && strings.Contains(url, x1[1]) {
+			slog.Info("Hidden URL text found", "url", url, "text", x1[1])
 			return true
 		}
 	}
@@ -677,7 +695,6 @@ func isDomainSpoofing(fromAddresses []*mail.Address) bool {
 func hasDistractingDetails(body string) bool {
 	distractingPatterns := []string{
 		`(?i)(广告|促销|优惠|折扣|点击这里|立即购买|免费领取)`,
-		`https?://(?:[-\w.]|(?:%[\da-fA-F]{2}))+`,
 		`(?i)(unsubscribe|退订|取消订阅|修改设置)`,
 		`(?i)(click|submit|get started|立即注册|注册|加入)`,
 	}
@@ -815,6 +832,7 @@ func full_eml_check(brief *EmailBrief) (spam_level SPAMLevel, features map[strin
 		parsedDate, err := time.Parse(time.RFC1123Z, dateHeader)
 		if err != nil {
 			slog.Debug("parse email Date error", "error", err, "date", dateHeader, "brief", brief, "mid", brief.MID)
+			email_full.Date = time.Now()
 		} else {
 			email_full.Date = parsedDate
 		}
