@@ -13,12 +13,14 @@ import (
 	// "strconv"
 	"strings"
 	"time"
-	// "unicode"
+	"unicode"
+	"math"
+	"golang.org/x/net/html"
 	// "unicode/utf8"
 	"github.com/hpcloud/tail"
 	"github.com/jhillyerd/enmime"
 	"gopkg.in/yaml.v3"
-	"github.com/texttheater/golang-levenshtein/levenshtein"
+	// "github.com/texttheater/golang-levenshtein/levenshtein"
 )
 
 type CheckProto struct {
