@@ -451,7 +451,7 @@ func feature_check(emailFull *EmailFull) (spam_level SPAMLevel, features map[str
 		featuresSum += value
 	}
 
-	if featuresSum < 5 {
+	if featuresSum < 8 {
 		spam_level = SPAM_TRUST
 	} else {
 		spam_level = SPAM_LOG
